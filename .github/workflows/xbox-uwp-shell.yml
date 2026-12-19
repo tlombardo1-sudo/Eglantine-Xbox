@@ -1,0 +1,38 @@
+name: Build Eglantine Xbox UWP Shell
+
+on:
+  push:
+    paths: [ "src/Xbox/**", ".github/workflows/xbox-uwp-shell.yml" ]
+  workflow_dispatch:
+
+jobs:
+  build-shell:
+    name: UWP shell (x64)
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Configure
+        shell: pwsh
+        run: >
+          cmake -S src/Xbox -B build-xbox -G "Visual Studio 17 2022" -A x64
+          -DCMAKE_SYSTEM_NAME=WindowsStore -DCMAKE_SYSTEM_VERSION=10.0.19041.0
+
+      - name: Build
+        shell: pwsh
+        run: cmake --build build-xbox --config Release
+
+      - name: Package and sign
+        shell: pwsh
+        run: |
+          $exe = Get-ChildItem build-xbox -Filter EglantineXbox.exe -Recurse | Select-Object -First 1
+          if (-not $exe) { throw "EglantineXbox.exe not found" }
+          ./src/Xbox/package.ps1 -ExePath $exe.FullName -OutDir build-xbox/appx
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Eglantine-Xbox-Shell-Appx
+          path: |
+            build-xbox/appx/*.appx
+            build-xbox/appx/*.cer
+          if-no-files-found: error
