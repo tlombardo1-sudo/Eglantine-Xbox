@@ -38,7 +38,11 @@ jobs:
           } catch {
             Write-Host "Fallback: querying latest KhronosGroup/glslang release via GitHub API..."
             $releases = Invoke-RestMethod -Uri "https://api.github.com/repos/KhronosGroup/glslang/releases" -Headers @{ "User-Agent" = "GitHubActions" }
-            $asset = $releases | ForEach-Object { $_.assets } | Where-Object { $_.name -match "windows-Release\.zip$" -and $_.name -notmatch "arm|x86" } | Select-Object -First 1
+            $allAssets = @($releases | ForEach-Object { $_.assets })
+            Write-Host "Asset names seen: $(($allAssets | ForEach-Object { $_.name } | Select-Object -Unique) -join ', ')"
+            $candidates = $allAssets | Where-Object { $_.name -match "windows" -and $_.name -match "Release\.zip$" -and $_.name -notmatch "arm|x86(?!_64)|Debug" }
+            $asset = $candidates | Where-Object { $_.name -match "x64|x86_64|amd64" } | Select-Object -First 1
+            if (-not $asset) { $asset = $candidates | Select-Object -First 1 }
             if (-not $asset) {
               Write-Error "No x64 Windows glslang asset found in releases."
               exit 1
