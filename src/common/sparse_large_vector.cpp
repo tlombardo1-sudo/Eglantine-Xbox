@@ -23,6 +23,7 @@ namespace Common {
 static std::vector<std::pair<u64, u64>> vector_regions {};
 static std::mutex vector_regions_mutex {};
 
+#ifndef YUZU_UWP
 // Workaround for handling non-commited memory accessed by Dynarmic; usually result of an error
 static LONG WINAPI FakePageFaultHandler(PEXCEPTION_POINTERS info) {
     DWORD code = info->ExceptionRecord->ExceptionCode;
@@ -76,6 +77,7 @@ static LONG WINAPI FakePageFaultHandler(PEXCEPTION_POINTERS info) {
 
     return EXCEPTION_CONTINUE_EXECUTION;
 }
+#endif // YUZU_UWP
 
 bool CommitVectorPage(uintptr_t addr, bool write) noexcept {
     MEMORY_BASIC_INFORMATION info {};
@@ -139,8 +141,10 @@ void* AllocateMemoryPages(std::size_t size) noexcept {
         std::lock_guard lock(vector_regions_mutex);
         vector_regions.emplace_back(reinterpret_cast<u64>(base) >> HostPageBits, (reinterpret_cast<u64>(base) + size) >> HostPageBits);
 
+#ifndef YUZU_UWP
         static std::once_flag flag;
         std::call_once(flag, []() { AddVectoredExceptionHandler(1, FakePageFaultHandler); });
+#endif
     } else {
         // Try committing everything instead??
         LOG_WARNING(HW_Memory, "Failed to reserve large vector region with error {}, trying to commit instead..", GetLastError());
