@@ -224,6 +224,7 @@ jobs:
             '    <Capability Name="internetClient" />',
             '    <Capability Name="internetClientServer" />',
             '    <Capability Name="privateNetworkClientServer" />',
+            '    <rescap:Capability Name="runFullTrust" />',
             '    <rescap:Capability Name="codeGeneration" />',
             '    <rescap:Capability Name="broadFileSystemAccess" />',
             '  </Capabilities>',
