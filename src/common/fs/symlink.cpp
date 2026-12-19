@@ -8,7 +8,9 @@
 #include <windows.h>
 #endif
 
+#ifndef YUZU_UWP
 #include <boost/filesystem.hpp>
+#endif
 
 namespace fs = std::filesystem;
 
@@ -50,7 +52,12 @@ bool CreateSymlink(fs::path from, fs::path to)
 
 bool IsSymlink(const fs::path &path)
 {
+#ifdef YUZU_UWP
+    std::error_code ec;
+    return fs::is_symlink(path, ec);
+#else
     return boost::filesystem::is_symlink(boost::filesystem::path{path});
+#endif
 }
 
 } // namespace Common::FS
