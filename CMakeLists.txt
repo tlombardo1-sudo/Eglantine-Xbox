@@ -756,3 +756,11 @@ if (YUZU_INSTALL_UDEV_RULES)
     install(FILES "dist/72-eden-input.rules"
         DESTINATION "${CMAKE_INSTALL_LIBDIR}/udev/rules.d")
 endif()
+
+
+# --- MOBILE FIX: Disable SDL3 for UWP/Xbox ---
+if(CMAKE_SYSTEM_NAME STREQUAL "WindowsStore")
+    set(USE_SDL3 OFF CACHE BOOL "Disable SDL3 for UWP" FORCE)
+    set(ENABLE_SDL3 OFF CACHE BOOL "Disable SDL3 for UWP" FORCE)
+    set(SDL3_FOUND OFF CACHE BOOL "Disable SDL3 for UWP" FORCE)
+endif()
