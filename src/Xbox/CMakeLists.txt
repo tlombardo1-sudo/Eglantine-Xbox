@@ -15,8 +15,7 @@ endif()
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
-# Static CRT: avoids a dependency on the Microsoft.VCLibs framework package when sideloading.
-set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
+# UWP requires the dynamic CRT (default); the app depends on the Microsoft.VCLibs.140.00 framework package.
 
 option(EGLANTINE_XBOX_LINK_CORE "Link the emulator core (not yet buildable for UWP)" OFF)
 

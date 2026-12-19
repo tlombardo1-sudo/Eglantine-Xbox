@@ -59,4 +59,8 @@ if ($LASTEXITCODE -ne 0) { throw "MakeAppx failed ($LASTEXITCODE)" }
 & $signTool sign /fd SHA256 /f $pfx /p $PfxPassword $appx
 if ($LASTEXITCODE -ne 0) { throw "SignTool failed ($LASTEXITCODE)" }
 Remove-Item $pfx -Force
+
+# Framework dependency: upload this alongside the app in the Device Portal if it asks for dependencies.
+$vclibs = "${env:ProgramFiles(x86)}\Microsoft SDKs\Windows Kits\10\ExtensionSDKs\Microsoft.VCLibs\14.0\Appx\Retail\x64\Microsoft.VCLibs.x64.14.00.appx"
+if (Test-Path $vclibs) { Copy-Item $vclibs $OutDir -Force } else { Write-Warning "VCLibs appx not found at $vclibs" }
 Write-Host "Built $appx"
