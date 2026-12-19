@@ -1,0 +1,111 @@
+name: Xbox UWP Core Build Experiment
+
+# Manual only. Tries to configure and build the emulator core for UWP and reports the errors.
+# Expected to fail: the point is the error summary, not a green run.
+
+on:
+  workflow_dispatch:
+
+jobs:
+  core-uwp:
+    runs-on: windows-2022
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+          fetch-depth: 0
+
+      - name: Install glslangValidator
+        shell: pwsh
+        run: |
+          $dir = "$env:RUNNER_TEMP\glslang"
+          New-Item -ItemType Directory -Force -Path $dir | Out-Null
+          $zip = "$dir\glslang.zip"
+          $releases = Invoke-RestMethod -Uri "https://api.github.com/repos/KhronosGroup/glslang/releases" -Headers @{ "User-Agent" = "GitHubActions" }
+          $all = @($releases | ForEach-Object { $_.assets })
+          Write-Host "Asset names seen: $(($all | ForEach-Object { $_.name } | Select-Object -Unique) -join ', ')"
+          $cand = $all | Where-Object { $_.name -match "windows" -and $_.name -match "Release\.zip$" -and $_.name -notmatch "arm|x86(?!_64)|Debug" }
+          $asset = $cand | Where-Object { $_.name -match "x64|x86_64|amd64" } | Select-Object -First 1
+          if (-not $asset) { $asset = $cand | Select-Object -First 1 }
+          if (-not $asset) { Write-Error "No Windows glslang asset found"; exit 1 }
+          Write-Host "Using asset: $($asset.name)"
+          Invoke-WebRequest -Uri $asset.browser_download_url -OutFile $zip -UseBasicParsing
+          Expand-Archive -Path $zip -DestinationPath $dir -Force
+          $v = Get-ChildItem -Path $dir -Filter "glslangValidator.exe" -Recurse | Select-Object -First 1
+          if (-not $v) {
+            $g = Get-ChildItem -Path $dir -Filter "glslang.exe" -Recurse | Select-Object -First 1
+            if ($g) {
+              $t = Join-Path $g.DirectoryName "glslangValidator.exe"
+              Copy-Item $g.FullName $t -Force
+              $v = Get-Item $t
+            }
+          }
+          if (-not $v) { Write-Error "glslang not found after extraction"; exit 1 }
+          Add-Content -Path $env:GITHUB_PATH -Value $v.DirectoryName
+          Add-Content -Path $env:GITHUB_ENV -Value "GLSLANG_VALIDATOR_PATH=$($v.FullName)"
+
+      - name: Relax warnings-as-errors (runner copy only)
+        shell: pwsh
+        run: |
+          $zbic = "src\common\zbic_compression.cpp"
+          if (Test-Path $zbic) {
+            $c = Get-Content $zbic -Raw
+            Set-Content -Path $zbic -Value ("#ifdef _MSC_VER`r`n#pragma warning(disable : 4505)`r`n#endif`r`n" + $c) -Encoding Utf8
+          }
+          Get-ChildItem -Path "src" -Filter "CMakeLists.txt" -Recurse | ForEach-Object {
+            $c = Get-Content $_.FullName -Raw
+            if ($c -match '/we\d+' -or $c -match '"/WX"') {
+              Set-Content -Path $_.FullName -Value ($c -replace '/we(\d+)', '/wd$1' -replace '"/WX"', '"/WX-"') -Encoding Utf8
+            }
+          }
+
+      - name: Configure for WindowsStore
+        id: configure
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          $glslang = $env:GLSLANG_VALIDATOR_PATH -replace '\\', '/'
+          cmake -B build-core -S . -G "Visual Studio 17 2022" -A x64 `
+            "-DCMAKE_SYSTEM_NAME=WindowsStore" "-DCMAKE_SYSTEM_VERSION=10.0.22621.0" `
+            "-DGLSLANG_VALIDATOR=$glslang" `
+            "-DCMAKE_CXX_FLAGS=/wd4505 /WX-" "-DCMAKE_C_FLAGS=/wd4505 /WX-" `
+            -DENABLE_QT=OFF -DYUZU_CMD=OFF -DYUZU_ROOM=OFF -DYUZU_TESTS=OFF `
+            -DENABLE_WEB_SERVICE=OFF -DENABLE_UPDATE_CHECKER=OFF -DENABLE_WERROR=OFF `
+            -DENABLE_LIBUSB=OFF -DENABLE_OPENGL=OFF -DENABLE_CUBEB=OFF 2>&1 | Tee-Object -FilePath configure.log
+          exit $LASTEXITCODE
+
+      - name: Build core
+        id: build
+        if: steps.configure.outcome == 'success'
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          cmake --build build-core --config Release --target core --parallel 2>&1 | Tee-Object -FilePath build.log
+          exit $LASTEXITCODE
+
+      - name: Summarize errors
+        if: always()
+        shell: pwsh
+        run: |
+          $out = @("## UWP core experiment", "", "configure: ${{ steps.configure.outcome }}", "build: ${{ steps.build.outcome }}", "")
+          foreach ($f in "configure.log", "build.log") {
+            if (-not (Test-Path $f)) { continue }
+            $errs = Select-String -Path $f -Pattern "CMake Error|error [A-Z]+[0-9]+|fatal error" | ForEach-Object { $_.Line.Trim() } | Select-Object -Unique
+            $out += "### $f : $(@($errs).Count) unique error lines"
+            $codes = $errs | ForEach-Object { if ($_ -match "(error [A-Z]+[0-9]+)") { $Matches[1] } } | Group-Object | Sort-Object Count -Descending | Select-Object -First 15
+            if ($codes) { $out += "Top codes: " + (($codes | ForEach-Object { "$($_.Name) x$($_.Count)" }) -join ", ") }
+            $out += '```'
+            $out += ($errs | Select-Object -First 40)
+            $out += '```'
+          }
+          $out | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Encoding utf8 -Append
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: uwp-core-experiment-logs
+          path: |
+            configure.log
+            build.log
+          if-no-files-found: warn
