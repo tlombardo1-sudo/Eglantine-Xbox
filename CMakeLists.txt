@@ -407,8 +407,17 @@ set(BUILD_SHARED_LIBS OFF)
 set(BUILD_TESTING OFF)
 set(ENABLE_TESTING OFF)
 
+# UWP (Xbox Dev Mode): Boost.Process and Boost.Filesystem use desktop-only Win32 APIs
+if (CMAKE_SYSTEM_NAME STREQUAL "WindowsStore")
+    set(YUZU_UWP ON)
+    add_compile_definitions(YUZU_UWP)
+endif()
+
 # boost
-set(BOOST_INCLUDE_LIBRARIES algorithm icl pool container heap asio headers process filesystem crc variant)
+set(BOOST_INCLUDE_LIBRARIES algorithm icl pool container heap asio headers crc variant)
+if (NOT YUZU_UWP)
+    list(APPEND BOOST_INCLUDE_LIBRARIES process filesystem)
+endif()
 
 AddJsonPackage(boost)
 
