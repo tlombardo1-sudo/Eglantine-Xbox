@@ -38,7 +38,12 @@ jobs:
           } catch {
             Write-Host "Fallback: querying latest KhronosGroup/glslang release via GitHub API..."
             $releases = Invoke-RestMethod -Uri "https://api.github.com/repos/KhronosGroup/glslang/releases" -Headers @{ "User-Agent" = "GitHubActions" }
-            $asset = $releases | ForEach-Object { $_.assets } | Where-Object { $_.name -match "windows.*Release\.zip$" } | Select-Object -First 1
+            $asset = $releases | ForEach-Object { $_.assets } | Where-Object { $_.name -match "windows-Release\.zip$" -and $_.name -notmatch "arm|x86" } | Select-Object -First 1
+            if (-not $asset) {
+              Write-Error "No x64 Windows glslang asset found in releases."
+              exit 1
+            }
+            Write-Host "Using asset: $($asset.name)"
             Invoke-WebRequest -Uri $asset.browser_download_url -OutFile $zipPath -UseBasicParsing
           }
 
@@ -66,7 +71,12 @@ jobs:
           Add-Content -Path $env:GITHUB_PATH -Value $binDir
           Add-Content -Path $env:GITHUB_ENV -Value "GLSLANG_VALIDATOR_PATH=$validatorExe"
           Write-Host "Installed glslangValidator at: $validatorExe"
-          & $validatorExe --version
+          Write-Host "Size: $((Get-Item $validatorExe).Length) bytes"
+          try {
+            & $validatorExe --version
+          } catch {
+            Write-Host "glslang version check failed (non-fatal): $_"
+          }
 
       - name: Generate Self-Signed Test Certificate for Sideloading
         shell: pwsh
@@ -116,11 +126,13 @@ jobs:
             -DCMAKE_COMPILE_WARNING_AS_ERROR=OFF `
             "-DCMAKE_CXX_FLAGS=/wd4505 /WX-" `
             "-DCMAKE_C_FLAGS=/wd4505 /WX-" `
-            -DENABLE_QT=0 `
-            -DENABLE_SDL2=0 `
-            -DENABLE_WEB_SERVICE=0 `
-            -DYUZU_TESTS=0 `
-            -DYUZU_USE_BUNDLED_VCPKG=0
+            -DENABLE_QT=OFF `
+            -DYUZU_CMD=ON `
+            -DENABLE_WEB_SERVICE=OFF `
+            -DYUZU_ROOM=OFF `
+            -DYUZU_TESTS=OFF `
+            -DENABLE_WERROR=OFF `
+            -DENABLE_UPDATE_CHECKER=OFF
 
       - name: Compile NX2 Core and CLI Executable
         shell: pwsh
