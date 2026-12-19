@@ -69,7 +69,7 @@ jobs:
           cmake -B build-core -S . -G "Visual Studio 17 2022" -A x64 `
             "-DCMAKE_SYSTEM_NAME=WindowsStore" "-DCMAKE_SYSTEM_VERSION=10.0.22621.0" `
             "-DGLSLANG_VALIDATOR=$glslang" `
-            "-DCMAKE_CXX_FLAGS=/wd4505 /WX-" "-DCMAKE_C_FLAGS=/wd4505 /WX-" `
+            "-DCMAKE_CXX_FLAGS=/wd4505 /wd4996 /wd4146 /WX- /sdl-" "-DCMAKE_C_FLAGS=/wd4505 /wd4996 /wd4146 /WX- /sdl-" `
             -DENABLE_QT=OFF -DYUZU_CMD=OFF -DYUZU_ROOM=OFF -DYUZU_TESTS=OFF `
             -DENABLE_WEB_SERVICE=OFF -DENABLE_UPDATE_CHECKER=OFF -DENABLE_WERROR=OFF `
             -DENABLE_LIBUSB=OFF -DENABLE_OPENGL=OFF -DENABLE_CUBEB=OFF 2>&1 | Tee-Object -FilePath configure.log
