@@ -20,7 +20,9 @@
 #include "common/logging.h"
 
 #ifdef _WIN32
+#ifndef YUZU_UWP
 #include <shlobj.h> // Used in GetExeDirectory()
+#endif
 #else
 #include <cstdlib>     // Used in Get(Home/Data)Directory()
 #include <pwd.h>       // Used in GetHomeDirectory()
@@ -315,6 +317,26 @@ void CreateEdenPaths() {
 
 #ifdef _WIN32
 
+#ifdef YUZU_UWP
+
+namespace {
+fs::path uwp_data_root;
+}
+
+void SetUwpDataRoot(const fs::path& root) {
+    uwp_data_root = root;
+}
+
+fs::path GetExeDirectory() {
+    return uwp_data_root;
+}
+
+fs::path GetAppDataRoamingDirectory() {
+    return uwp_data_root;
+}
+
+#else
+
 fs::path GetExeDirectory() {
     wchar_t exe_path[MAX_PATH];
 
@@ -341,6 +363,8 @@ fs::path GetAppDataRoamingDirectory() {
 
     return fs_appdata_roaming_path;
 }
+
+#endif // YUZU_UWP
 
 #else
 

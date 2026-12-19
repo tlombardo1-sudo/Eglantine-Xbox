@@ -298,6 +298,13 @@ void SetEdenPath(EdenPath eden_path, const Path& new_path) {
  */
 [[nodiscard]] std::filesystem::path GetAppDataRoamingDirectory();
 
+#ifdef YUZU_UWP
+/**
+ * Sets the writable data root on UWP (the app's LocalFolder). Must be called once at startup.
+ */
+void SetUwpDataRoot(const std::filesystem::path& root);
+#endif
+
 #else
 
 /**
