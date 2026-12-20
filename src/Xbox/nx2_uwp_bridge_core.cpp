@@ -95,8 +95,16 @@ std::filesystem::path g_crash_path;
 LONG WINAPI CrashFilter(EXCEPTION_POINTERS* info) {
     // Synchronous, minimal: the async core log may never flush on a hard crash.
     if (FILE* f = _wfopen(g_crash_path.c_str(), L"a")) {
-        fprintf(f, "Unhandled exception code=0x%08lX address=%p\n",
-                info->ExceptionRecord->ExceptionCode, info->ExceptionRecord->ExceptionAddress);
+        const auto* rec = info->ExceptionRecord;
+        const auto base = reinterpret_cast<uintptr_t>(GetModuleHandleW(nullptr));
+        fprintf(f, "Unhandled exception code=0x%08lX address=%p base=%p offset=0x%llX\n",
+                rec->ExceptionCode, rec->ExceptionAddress, reinterpret_cast<void*>(base),
+                static_cast<unsigned long long>(
+                    reinterpret_cast<uintptr_t>(rec->ExceptionAddress) - base));
+        if (rec->ExceptionCode == EXCEPTION_ACCESS_VIOLATION && rec->NumberParameters >= 2) {
+            fprintf(f, "  %s address 0x%llX\n", rec->ExceptionInformation[0] ? "write" : "read",
+                    static_cast<unsigned long long>(rec->ExceptionInformation[1]));
+        }
         fclose(f);
     }
     return EXCEPTION_CONTINUE_SEARCH;
