@@ -160,6 +160,10 @@ void DumpCoreLogTail() {
         Common::Log::Stop();
         const auto path = Common::FS::GetEdenPath(Common::FS::EdenPath::LogDir) / "eden_log.txt";
         AppendLog("Core-Log", "File: " + path.string());
+        std::error_code size_ec;
+        const auto size = std::filesystem::file_size(path, size_ec);
+        AppendLog("Core-Log", size_ec ? "Size unknown: " + size_ec.message()
+                                      : "Size " + std::to_string(size) + " bytes");
         std::ifstream in(path);
         std::deque<std::string> tail;
         for (std::string l; std::getline(in, l);) {
@@ -183,6 +187,13 @@ void InitializeHost(const std::filesystem::path& local_folder) {
     g_shell_log_path = local_folder / L"shell_log.txt";
     SetUnhandledExceptionFilter(CrashFilter);
     ProbeMemory();
+    {
+        // The core creates this one level at a time, which fails when the parent is missing.
+        std::error_code ec;
+        const auto log_dir = Common::FS::GetEdenPath(Common::FS::EdenPath::LogDir);
+        std::filesystem::create_directories(log_dir, ec);
+        AppendLog("Shell", "Log dir " + log_dir.string() + (ec ? " failed: " + ec.message() : " ready"));
+    }
     try {
         Common::Log::Initialize();
         Common::Log::Start();
