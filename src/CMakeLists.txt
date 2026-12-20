@@ -276,6 +276,11 @@ if (YUZU_TESTS)
     add_subdirectory(tests)
 endif()
 
+if (YUZU_UWP AND EGLANTINE_UWP_LINK_TEST)
+    add_executable(uwp_link_test WIN32 Xbox/core_link_test.cpp)
+    target_link_libraries(uwp_link_test PRIVATE common core input_common video_core WindowsApp)
+endif()
+
 if (YUZU_CMD)
     add_subdirectory(yuzu_cmd)
     set_target_properties(yuzu-cmd PROPERTIES OUTPUT_NAME "eden-cli")
