@@ -65,7 +65,11 @@ constexpr size_t PRELUDE_COMMIT_SIZE = 16 * 1024 * 1024;
 void ProtectMemory(const void* base, size_t size, bool is_executable) {
 #    ifdef _WIN32
     DWORD oldProtect = 0;
+#        ifdef YUZU_UWP
+    VirtualProtectFromApp(const_cast<void*>(base), size, is_executable ? PAGE_EXECUTE_READ : PAGE_READWRITE, &oldProtect);
+#        else
     VirtualProtect(const_cast<void*>(base), size, is_executable ? PAGE_EXECUTE_READ : PAGE_READWRITE, &oldProtect);
+#        endif
 #    else
     static const size_t pageSize = sysconf(_SC_PAGESIZE);
     const size_t iaddr = reinterpret_cast<size_t>(base);
