@@ -5,6 +5,7 @@
 #include "nx2_uwp_bridge.h"
 
 #include <atomic>
+#include <cstdio>
 #include <chrono>
 #include <deque>
 #include <exception>
@@ -89,9 +90,58 @@ bool IsRunning() {
     return g_is_running.load();
 }
 
+std::filesystem::path g_crash_path;
+
+LONG WINAPI CrashFilter(EXCEPTION_POINTERS* info) {
+    // Synchronous, minimal: the async core log may never flush on a hard crash.
+    if (FILE* f = _wfopen(g_crash_path.c_str(), L"a")) {
+        fprintf(f, "Unhandled exception code=0x%08lX address=%p\n",
+                info->ExceptionRecord->ExceptionCode, info->ExceptionRecord->ExceptionAddress);
+        fclose(f);
+    }
+    return EXCEPTION_CONTINUE_SEARCH;
+}
+
+void ProbeMemory() {
+    MEMORYSTATUSEX ms{sizeof(ms)};
+    if (GlobalMemoryStatusEx(&ms)) {
+        AppendLog("Mem", "Physical " + std::to_string(ms.ullTotalPhys >> 20) + " MiB total, " +
+                             std::to_string(ms.ullAvailPhys >> 20) + " MiB free; commit limit " +
+                             std::to_string(ms.ullTotalPageFile >> 20) + " MiB, " +
+                             std::to_string(ms.ullAvailPageFile >> 20) + " MiB free");
+    }
+    for (const size_t mib : {256, 512, 1024, 2048, 3072, 4096, 8192, 12288}) {
+        void* p = VirtualAlloc(nullptr, mib << 20, MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE);
+        const DWORD err = p ? 0 : GetLastError();
+        AppendLog("Mem", "Commit " + std::to_string(mib) + " MiB: " +
+                             (p ? std::string{"ok"} : "failed, error " + std::to_string(err)));
+        if (!p) {
+            break;
+        }
+        VirtualFree(p, 0, MEM_RELEASE);
+    }
+    for (const size_t gib : {16, 64, 256}) {
+        void* p = VirtualAlloc(nullptr, gib << 30, MEM_RESERVE, PAGE_NOACCESS);
+        AppendLog("Mem", "Reserve " + std::to_string(gib) + " GiB: " +
+                             (p ? std::string{"ok"} : "failed, error " + std::to_string(GetLastError())));
+        if (p) {
+            VirtualFree(p, 0, MEM_RELEASE);
+        }
+    }
+    void* m = CreateFileMappingW(INVALID_HANDLE_VALUE, nullptr, PAGE_READWRITE, 0, 1u << 28, nullptr);
+    AppendLog("Mem", std::string{"CreateFileMapping 256 MiB: "} +
+                         (m ? "ok" : "failed, error " + std::to_string(GetLastError())));
+    if (m) {
+        CloseHandle(m);
+    }
+}
+
 void InitializeHost(const std::filesystem::path& local_folder) {
     // Must run before anything asks for a data path.
     Common::FS::SetUwpDataRoot(local_folder);
+    g_crash_path = local_folder / L"crash.txt";
+    SetUnhandledExceptionFilter(CrashFilter);
+    ProbeMemory();
     try {
         Common::Log::Initialize();
         Common::Log::Start();
