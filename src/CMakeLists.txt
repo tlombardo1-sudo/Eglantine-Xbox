@@ -279,6 +279,8 @@ endif()
 if (YUZU_UWP AND EGLANTINE_UWP_LINK_TEST)
     add_executable(uwp_link_test WIN32 Xbox/core_link_test.cpp)
     target_link_libraries(uwp_link_test PRIVATE common core input_common video_core WindowsApp)
+    # Prebuilt desktop libraries request the static CRT, which UWP does not ship.
+    target_link_options(uwp_link_test PRIVATE /NODEFAULTLIB:LIBCMT /NODEFAULTLIB:LIBCPMT /ignore:4099)
 endif()
 
 if (YUZU_CMD)
