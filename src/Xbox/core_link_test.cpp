@@ -45,3 +45,6 @@ int __stdcall wWinMain(void*, void*, wchar_t*, int) {
     system.ShutdownMainProcess();
     return static_cast<int>(result);
 }
+
+#define VMA_IMPLEMENTATION
+#include "video_core/vulkan_common/vma.h"
