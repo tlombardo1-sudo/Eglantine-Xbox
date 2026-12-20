@@ -72,7 +72,8 @@ jobs:
             "-DCMAKE_CXX_FLAGS=/wd4505 /wd4996 /wd4146 /WX- /sdl-" "-DCMAKE_C_FLAGS=/wd4505 /wd4996 /wd4146 /WX- /sdl-" `
             -DENABLE_QT=OFF -DYUZU_CMD=OFF -DYUZU_ROOM=OFF -DYUZU_TESTS=OFF `
             -DENABLE_WEB_SERVICE=OFF -DENABLE_UPDATE_CHECKER=OFF -DENABLE_WERROR=OFF `
-            -DENABLE_LIBUSB=OFF -DENABLE_OPENGL=OFF -DENABLE_CUBEB=OFF 2>&1 | Tee-Object -FilePath configure.log
+            -DENABLE_LIBUSB=OFF -DENABLE_OPENGL=OFF -DENABLE_CUBEB=OFF `
+            -DEGLANTINE_UWP_LINK_TEST=ON 2>&1 | Tee-Object -FilePath configure.log
           exit $LASTEXITCODE
 
       - name: Build core
@@ -84,19 +85,28 @@ jobs:
           cmake --build build-core --config Release --target core --parallel 2>&1 | Tee-Object -FilePath build.log
           exit $LASTEXITCODE
 
+      - name: Link test
+        id: link
+        if: steps.build.outcome == 'success'
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          cmake --build build-core --config Release --target uwp_link_test --parallel 2>&1 | Tee-Object -FilePath link.log
+          exit $LASTEXITCODE
+
       - name: Summarize errors
         if: always()
         shell: pwsh
         run: |
-          $out = @("## UWP core experiment", "", "configure: ${{ steps.configure.outcome }}", "build: ${{ steps.build.outcome }}", "")
-          foreach ($f in "configure.log", "build.log") {
+          $out = @("## UWP core experiment", "", "configure: ${{ steps.configure.outcome }}", "build: ${{ steps.build.outcome }}", "link: ${{ steps.link.outcome }}", "")
+          foreach ($f in "configure.log", "build.log", "link.log") {
             if (-not (Test-Path $f)) { continue }
             $errs = Select-String -Path $f -Pattern "CMake Error|error [A-Z]+[0-9]+|fatal error" | ForEach-Object { $_.Line.Trim() } | Select-Object -Unique
             $out += "### $f : $(@($errs).Count) unique error lines"
             $codes = $errs | ForEach-Object { if ($_ -match "(error [A-Z]+[0-9]+)") { $Matches[1] } } | Group-Object | Sort-Object Count -Descending | Select-Object -First 15
             if ($codes) { $out += "Top codes: " + (($codes | ForEach-Object { "$($_.Name) x$($_.Count)" }) -join ", ") }
             $out += '```'
-            $out += ($errs | Select-Object -First 40)
+            $out += ($errs | Select-Object -First 60)
             $out += '```'
           }
           $out | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Encoding utf8 -Append
@@ -108,4 +118,5 @@ jobs:
           path: |
             configure.log
             build.log
+            link.log
           if-no-files-found: warn
