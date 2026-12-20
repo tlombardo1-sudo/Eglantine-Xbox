@@ -241,6 +241,18 @@ int RunLooseExeFsHeadless(const std::string& exefs_dir_path,
         Service::AM::FrontendAppletParameters params{
             .applet_id = Service::AM::AppletId::Application,
         };
+        {
+            // Report what a Win32 lookup sees, to tell loader problems from a missing folder.
+            namespace fs = std::filesystem;
+            std::error_code ec;
+            const fs::path parent = fs::path(boot_binary).parent_path().parent_path();
+            for (const char* name : {"romfs", "exefs"}) {
+                const bool is_dir = fs::is_directory(parent / name, ec);
+                AppendLog("NX2-Boot", std::string{name} + " next to the ExeFS: " +
+                                          (is_dir ? "found" : "not found") + " (" +
+                                          (parent / name).string() + ")");
+            }
+        }
         AppendLog("NX2-Boot", "Calling Core::System::Load");
         const auto result = system->Load(window, boot_binary, params);
         if (result != Core::SystemResultStatus::Success) {

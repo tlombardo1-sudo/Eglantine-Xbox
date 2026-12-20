@@ -85,12 +85,16 @@ FileSys::VirtualFile FindLooseRomFS(const FileSys::VirtualDir& exefs_dir) {
             return f;
         }
     }
-    if (const auto parent = exefs_dir->GetParentDirectory()) {
-        if (const auto romfs_dir = parent->GetSubdirectory("romfs")) {
-            LOG_INFO(Loader, "Using RomFS directory next to the ExeFS");
-            return FileSys::CreateRomFS(romfs_dir);
-        }
+    const auto parent = exefs_dir->GetParentDirectory();
+    if (parent == nullptr) {
+        LOG_WARNING(Loader, "No parent directory for the ExeFS, so no RomFS lookup");
+        return nullptr;
     }
+    if (const auto romfs_dir = parent->GetSubdirectory("romfs")) {
+        LOG_INFO(Loader, "Using RomFS directory next to the ExeFS");
+        return FileSys::CreateRomFS(romfs_dir);
+    }
+    LOG_WARNING(Loader, "No romfs directory next to the ExeFS (looked in {})", parent->GetName());
     return nullptr;
 }
 
