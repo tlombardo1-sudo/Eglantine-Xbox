@@ -12,6 +12,7 @@
 #include "core/hle/service/am/am_types.h"
 #include "core/hle/service/am/applet_manager.h"
 #include "core/hle/service/filesystem/filesystem.h"
+#include "video_core/gpu.h"
 
 namespace {
 
@@ -39,7 +40,7 @@ int __stdcall wWinMain(void*, void*, wchar_t*, int) {
     Service::AM::FrontendAppletParameters params{.applet_id = Service::AM::AppletId::Application};
     const auto result = system.Load(window, std::string{"main"}, params);
     system.GPU().Start();
-    void(system.Run());
+    system.Run();
     system.ShutdownMainProcess();
     return static_cast<int>(result);
 }
