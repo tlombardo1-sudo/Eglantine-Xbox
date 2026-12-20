@@ -10,6 +10,7 @@
 #include <deque>
 #include <exception>
 #include <filesystem>
+#include <fstream>
 #include <memory>
 #include <mutex>
 #include <sstream>
@@ -55,11 +56,20 @@ public:
     }
 };
 
+std::filesystem::path g_shell_log_path;
+
 } // namespace
 
 void AppendLog(const std::string& category, const std::string& message) {
     const std::string line = "[" + category + "] " + message;
     OutputDebugStringA((line + "\n").c_str());
+    if (!g_shell_log_path.empty()) {
+        // Synchronous copy, so the text survives a hard crash.
+        if (FILE* f = _wfopen(g_shell_log_path.c_str(), L"a")) {
+            fprintf(f, "%s\n", line.c_str());
+            fclose(f);
+        }
+    }
     {
         std::lock_guard lock(g_log_mutex);
         if (g_log_lines.size() >= kMaxLogLines) {
@@ -144,10 +154,33 @@ void ProbeMemory() {
     }
 }
 
+// Flushes the core log (this ends core logging) and copies its last lines to the on-screen log.
+void DumpCoreLogTail() {
+    try {
+        Common::Log::Stop();
+        const auto path = Common::FS::GetEdenPath(Common::FS::EdenPath::LogDir) / "eden_log.txt";
+        AppendLog("Core-Log", "File: " + path.string());
+        std::ifstream in(path);
+        std::deque<std::string> tail;
+        for (std::string l; std::getline(in, l);) {
+            tail.push_back(l);
+            if (tail.size() > 40) {
+                tail.pop_front();
+            }
+        }
+        for (const auto& l : tail) {
+            AppendLog("Core-Log", l);
+        }
+    } catch (const std::exception& ex) {
+        AppendLog("Core-Log", std::string{"Could not read core log: "} + ex.what());
+    }
+}
+
 void InitializeHost(const std::filesystem::path& local_folder) {
     // Must run before anything asks for a data path.
     Common::FS::SetUwpDataRoot(local_folder);
     g_crash_path = local_folder / L"crash.txt";
+    g_shell_log_path = local_folder / L"shell_log.txt";
     SetUnhandledExceptionFilter(CrashFilter);
     ProbeMemory();
     try {
@@ -206,12 +239,16 @@ int RunLooseExeFsHeadless(const std::string& exefs_dir_path,
             AppendLog("NX2-Boot", "Load succeeded, starting guest");
             system->GPU().Start();
             system->GetCpuManager().OnGpuReady();
-            system->RegisterExitCallback([] { g_is_running.store(false); });
+            system->RegisterExitCallback([] {
+                AppendLog("NX2-Boot", "Guest requested exit");
+                g_is_running.store(false);
+            });
             system->Run();
             while (g_is_running.load()) {
                 std::this_thread::sleep_for(std::chrono::milliseconds(100));
             }
             AppendLog("NX2-Boot", "Stopping");
+            DumpCoreLogTail();
             system->Pause();
         }
         system->ShutdownMainProcess();
