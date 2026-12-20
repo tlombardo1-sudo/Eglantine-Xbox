@@ -283,6 +283,24 @@ if (YUZU_UWP AND EGLANTINE_UWP_LINK_TEST)
     target_link_options(uwp_link_test PRIVATE /NODEFAULTLIB:LIBCMT /NODEFAULTLIB:LIBCPMT /ignore:4099)
 endif()
 
+if (YUZU_UWP AND EGLANTINE_UWP_SHELL)
+    add_executable(EglantineXbox WIN32
+        Xbox/App.cpp
+        Xbox/nx2_uwp_bridge.h
+        Xbox/nx2_uwp_bridge_core.cpp
+        Xbox/uwp_compat_stubs.cpp)
+    target_link_libraries(EglantineXbox PRIVATE common core input_common frontend_common video_core WindowsApp)
+    target_link_options(EglantineXbox PRIVATE /NODEFAULTLIB:LIBCMT /NODEFAULTLIB:LIBCPMT /ignore:4099)
+    target_compile_definitions(EglantineXbox PRIVATE UNICODE _UNICODE)
+    if (DEFINED CMAKE_VS_WINDOWS_TARGET_PLATFORM_VERSION)
+        set(_sdk_cppwinrt
+            "$ENV{ProgramFiles\(x86\)}/Windows Kits/10/Include/${CMAKE_VS_WINDOWS_TARGET_PLATFORM_VERSION}/cppwinrt")
+        if (EXISTS "${_sdk_cppwinrt}")
+            target_include_directories(EglantineXbox SYSTEM PRIVATE "${_sdk_cppwinrt}")
+        endif()
+    endif()
+endif()
+
 if (YUZU_CMD)
     add_subdirectory(yuzu_cmd)
     set_target_properties(yuzu-cmd PROPERTIES OUTPUT_NAME "eden-cli")
