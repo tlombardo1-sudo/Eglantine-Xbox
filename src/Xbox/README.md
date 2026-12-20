@@ -5,7 +5,7 @@ the stub backend (`nx2_uwp_bridge_stub.cpp`) only reports which ExeFS files it c
 
 ## Build
 
-    cmake -S src/Xbox -B build-xbox -G "Visual Studio 17 2022" -A x64 -DCMAKE_SYSTEM_NAME=WindowsStore -DCMAKE_SYSTEM_VERSION=10.0.19041.0
+    cmake -S src/Xbox -B build-xbox -G "Visual Studio 17 2022" -A x64 "-DCMAKE_SYSTEM_NAME=WindowsStore" "-DCMAKE_SYSTEM_VERSION=10.0.22621.0"
     cmake --build build-xbox --config Release
     pwsh src/Xbox/package.ps1 -ExePath build-xbox/Release/EglantineXbox.exe -OutDir build-xbox/appx
 
