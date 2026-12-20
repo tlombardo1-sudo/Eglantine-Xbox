@@ -12,6 +12,7 @@
 #include <winrt/Windows.Foundation.h>
 #include <winrt/Windows.Foundation.Collections.h>
 #include <winrt/Windows.Storage.h>
+#include <winrt/Windows.Storage.AccessCache.h>
 #include <winrt/Windows.Storage.Pickers.h>
 #include <winrt/Windows.UI.Xaml.h>
 #include <winrt/Windows.UI.Xaml.Controls.h>
@@ -132,9 +133,29 @@ struct App : ApplicationT<App> {
         Nx2Xbox::InitializeHost(std::filesystem::path{
             std::wstring{Windows::Storage::ApplicationData::Current().LocalFolder().Path()}});
         Nx2Xbox::AppendLog("Shell", "Eglantine Xbox shell started.");
+        RestoreFolder();
     }
 
 private:
+    // The picked folder is remembered through the future access list under this token.
+    static constexpr wchar_t kFolderToken[] = L"exefs_folder";
+
+    fire_and_forget RestoreFolder() {
+        using namespace Windows::Storage::AccessCache;
+        try {
+            auto list = StorageApplicationPermissions::FutureAccessList();
+            if (!list.ContainsItem(kFolderToken)) {
+                co_return;
+            }
+            auto folder = co_await list.GetFolderAsync(kFolderToken);
+            folder_path_ = to_string(folder.Path());
+            status_.Text(L"Selected: " + folder.Path());
+            Nx2Xbox::AppendLog("Shell", "Restored folder: " + folder_path_);
+        } catch (hresult_error const&) {
+            Nx2Xbox::AppendLog("Shell", "Saved folder is no longer available; pick it again.");
+        }
+    }
+
     fire_and_forget PickFolder() {
         Windows::Storage::Pickers::FolderPicker picker;
         picker.FileTypeFilter().Append(L"*");
@@ -142,6 +163,8 @@ private:
         if (!folder) {
             co_return;
         }
+        Windows::Storage::AccessCache::StorageApplicationPermissions::FutureAccessList()
+            .AddOrReplace(kFolderToken, folder);
         folder_path_ = to_string(folder.Path());
         status_.Text(L"Selected: " + folder.Path());
         Nx2Xbox::AppendLog("Shell", "Selected folder: " + folder_path_);
