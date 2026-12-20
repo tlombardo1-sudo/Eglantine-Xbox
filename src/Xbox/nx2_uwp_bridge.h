@@ -4,10 +4,14 @@
 
 #pragma once
 
-#include <string>
+#include <filesystem>
 #include <functional>
+#include <string>
 
 namespace Nx2Xbox {
+
+// Call once at startup with the app's LocalFolder: sets where the core keeps its data and logs.
+void InitializeHost(const std::filesystem::path& local_folder);
 
 // Appends a formatted log message to the thread-safe buffer and OutputDebugString
 void AppendLog(const std::string& category, const std::string& message);

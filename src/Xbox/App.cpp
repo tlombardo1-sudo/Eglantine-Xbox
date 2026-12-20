@@ -2,6 +2,7 @@
 // UWP shell for Xbox Dev Mode. The UI is built in code, so no XAML compiler or IDL is needed.
 
 #include <chrono>
+#include <filesystem>
 #include <initializer_list>
 #include <string>
 #include <thread>
@@ -128,6 +129,8 @@ struct App : ApplicationT<App> {
         Window window = Window::Current();
         window.Content(root);
         window.Activate();
+        Nx2Xbox::InitializeHost(std::filesystem::path{
+            std::wstring{Windows::Storage::ApplicationData::Current().LocalFolder().Path()}});
         Nx2Xbox::AppendLog("Shell", "Eglantine Xbox shell started.");
     }
 

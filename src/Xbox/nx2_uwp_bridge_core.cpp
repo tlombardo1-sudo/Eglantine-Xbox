@@ -1,0 +1,177 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Core-backed implementation of the Nx2Xbox bridge: boots a loose ExeFS headless (null renderer),
+// following the startup sequence of yuzu_cmd.
+
+#include "nx2_uwp_bridge.h"
+
+#include <atomic>
+#include <chrono>
+#include <deque>
+#include <exception>
+#include <filesystem>
+#include <memory>
+#include <mutex>
+#include <sstream>
+#include <thread>
+#include <windows.h>
+
+#include "common/fs/path_util.h"
+#include "common/logging.h"
+#include "common/settings.h"
+#include "core/core.h"
+#include "core/cpu_manager.h"
+#include "core/file_sys/registered_cache.h"
+#include "core/file_sys/vfs/vfs_real.h"
+#include "core/frontend/emu_window.h"
+#include "core/frontend/graphics_context.h"
+#include "core/hle/service/am/am_types.h"
+#include "core/hle/service/am/applet_manager.h"
+#include "core/hle/service/filesystem/filesystem.h"
+#include "video_core/gpu.h"
+
+namespace Nx2Xbox {
+
+namespace {
+
+constexpr size_t kMaxLogLines = 5000;
+std::mutex g_log_mutex;
+std::deque<std::string> g_log_lines;
+std::atomic<bool> g_is_running{false};
+std::function<void(const std::string&)> g_log_callback;
+
+class HeadlessWindow final : public Core::Frontend::EmuWindow {
+public:
+    HeadlessWindow() {
+        UpdateCurrentFramebufferLayout(1280, 720);
+    }
+
+    std::unique_ptr<Core::Frontend::GraphicsContext> CreateSharedContext() const override {
+        return std::make_unique<Core::Frontend::GraphicsContext>();
+    }
+
+    bool IsShown() const override {
+        return true;
+    }
+};
+
+} // namespace
+
+void AppendLog(const std::string& category, const std::string& message) {
+    const std::string line = "[" + category + "] " + message;
+    OutputDebugStringA((line + "\n").c_str());
+    {
+        std::lock_guard lock(g_log_mutex);
+        if (g_log_lines.size() >= kMaxLogLines) {
+            g_log_lines.pop_front();
+        }
+        g_log_lines.push_back(line);
+    }
+    if (g_log_callback) {
+        g_log_callback(line + "\n");
+    }
+}
+
+std::string GetLogBuffer() {
+    std::lock_guard lock(g_log_mutex);
+    std::ostringstream oss;
+    for (const auto& line : g_log_lines) {
+        oss << line << '\n';
+    }
+    return oss.str();
+}
+
+void ClearLogBuffer() {
+    std::lock_guard lock(g_log_mutex);
+    g_log_lines.clear();
+}
+
+bool IsRunning() {
+    return g_is_running.load();
+}
+
+void InitializeHost(const std::filesystem::path& local_folder) {
+    // Must run before anything asks for a data path.
+    Common::FS::SetUwpDataRoot(local_folder);
+    try {
+        Common::Log::Initialize();
+        Common::Log::Start();
+    } catch (const std::exception& ex) {
+        AppendLog("Shell", std::string{"Core logging unavailable: "} + ex.what());
+    }
+    AppendLog("Shell", "Data root: " + local_folder.string());
+}
+
+std::string ResolveLooseExeFs(const std::string& folder_or_file_path) {
+    namespace fs = std::filesystem;
+    std::error_code ec;
+    const fs::path input(folder_or_file_path);
+    if (fs::is_directory(input, ec) && fs::exists(input / "main", ec)) {
+        return (input / "main").string();
+    }
+    return folder_or_file_path;
+}
+
+int RunLooseExeFsHeadless(const std::string& exefs_dir_path,
+                          std::function<void(const std::string&)> log_callback) {
+    if (g_is_running.exchange(true)) {
+        AppendLog("NX2-Boot", "A session is already active.");
+        return -1;
+    }
+    g_log_callback = std::move(log_callback);
+    AppendLog("NX2-Boot", "Eglantine NX2 boot (core backend, null renderer, no audio/input)");
+
+    const std::string boot_binary = ResolveLooseExeFs(exefs_dir_path);
+    AppendLog("NX2-Boot", "Target: " + boot_binary);
+
+    int status = 0;
+    try {
+        Settings::values.renderer_backend.SetValue(Settings::RendererBackend::Null);
+
+        auto system = std::make_unique<Core::System>();
+        system->Initialize();
+        system->ApplySettings();
+        system->SetContentProvider(std::make_unique<FileSys::ContentProviderUnion>());
+        system->SetFilesystem(std::make_shared<FileSys::RealVfsFilesystem>());
+        system->GetFileSystemController().CreateFactories(*system->GetFilesystem());
+        system->GetUserChannel().clear();
+
+        HeadlessWindow window;
+        Service::AM::FrontendAppletParameters params{
+            .applet_id = Service::AM::AppletId::Application,
+        };
+        AppendLog("NX2-Boot", "Calling Core::System::Load");
+        const auto result = system->Load(window, boot_binary, params);
+        if (result != Core::SystemResultStatus::Success) {
+            status = static_cast<int>(result);
+            AppendLog("NX2-Boot", "Load failed, status " + std::to_string(status));
+        } else {
+            AppendLog("NX2-Boot", "Load succeeded, starting guest");
+            system->GPU().Start();
+            system->GetCpuManager().OnGpuReady();
+            system->RegisterExitCallback([] { g_is_running.store(false); });
+            system->Run();
+            while (g_is_running.load()) {
+                std::this_thread::sleep_for(std::chrono::milliseconds(100));
+            }
+            AppendLog("NX2-Boot", "Stopping");
+            system->Pause();
+        }
+        system->ShutdownMainProcess();
+    } catch (const std::exception& ex) {
+        AppendLog("NX2-Exception", ex.what());
+        status = -2;
+    }
+
+    g_is_running.store(false);
+    AppendLog("NX2-Boot", "Session ended");
+    return status;
+}
+
+void StopSession() {
+    g_is_running.store(false);
+}
+
+} // namespace Nx2Xbox
+
+#define VMA_IMPLEMENTATION
+#include "video_core/vulkan_common/vma.h"

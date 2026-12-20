@@ -36,6 +36,10 @@ void AppendLog(const std::string& category, const std::string& message) {
     }
 }
 
+void InitializeHost(const std::filesystem::path& local_folder) {
+    AppendLog("Shell", "Data root: " + local_folder.string());
+}
+
 std::string GetLogBuffer() {
     std::lock_guard lock(g_log_mutex);
     std::ostringstream oss;
