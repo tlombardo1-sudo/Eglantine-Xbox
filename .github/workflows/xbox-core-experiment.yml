@@ -16,6 +16,56 @@ jobs:
           submodules: recursive
           fetch-depth: 0
 
+      # Incremental builds: MSBuild rebuilds anything whose source is newer than its object file,
+      # and a fresh checkout makes every file look new. So mark all sources old, restore the cached
+      # build folder, then mark only the files changed since the cached build as new.
+      - name: Mark sources as old
+        shell: pwsh
+        run: |
+          $old = [datetime]'2020-01-01'
+          foreach ($d in 'src', 'externals', 'CMakeModules') {
+            Get-ChildItem $d -Recurse -File | Where-Object { $_.FullName -notmatch '[\\/]\.git[\\/]' } |
+              ForEach-Object { $_.LastWriteTime = $old }
+          }
+          foreach ($f in 'CMakeLists.txt', 'cpmfile.json') {
+            if (Test-Path $f) { (Get-Item $f).LastWriteTime = $old }
+          }
+          exit 0
+
+      - name: Restore build cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            build-core
+            .cache/cpm
+          key: uwp-core-${{ github.run_id }}
+          restore-keys: |
+            uwp-core-
+
+      - name: Mark changed sources as new
+        shell: pwsh
+        run: |
+          $now = Get-Date
+          $marker = "build-core/.last_sha"
+          if (-not (Test-Path $marker)) { Write-Host "No cached build: full build."; exit 0 }
+          $last = (Get-Content $marker -Raw).Trim()
+          git cat-file -e "$last^{commit}" 2>$null
+          if ($LASTEXITCODE -eq 0) {
+            $changed = @(git diff --name-only $last HEAD)
+            foreach ($f in $changed) { if (Test-Path $f) { (Get-Item $f).LastWriteTime = $now } }
+            Write-Host "Cached build was at $last; $($changed.Count) files changed since."
+          } else {
+            Write-Host "Cached commit $last not in history: rebuilding everything."
+            foreach ($d in 'src', 'externals', 'CMakeModules') {
+              Get-ChildItem $d -Recurse -File | Where-Object { $_.FullName -notmatch '[\\/]\.git[\\/]' } |
+                ForEach-Object { $_.LastWriteTime = $now }
+            }
+            foreach ($f in 'CMakeLists.txt', 'cpmfile.json') {
+              if (Test-Path $f) { (Get-Item $f).LastWriteTime = $now }
+            }
+          }
+          exit 0
+
       - name: Install glslangValidator
         shell: pwsh
         run: |
@@ -110,6 +160,15 @@ jobs:
             $out += '```'
           }
           $out | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Encoding utf8 -Append
+
+      # Only record the commit when the whole build succeeded, so a failed run never marks
+      # half-built files as up to date.
+      - name: Record built commit
+        if: always() && steps.build.outcome == 'success'
+        shell: pwsh
+        run: |
+          Set-Content -Path build-core/.last_sha -Value (git rev-parse HEAD)
+          exit 0
 
       - uses: actions/upload-artifact@v4
         if: always()
