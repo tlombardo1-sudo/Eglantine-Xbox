@@ -238,17 +238,13 @@ if (ENABLE_CUBEB)
     target_compile_definitions(audio_core PRIVATE HAVE_CUBEB=1)
 endif()
 
-target_sources(audio_core PRIVATE
-    sink/sdl3_sink.cpp
-    sink/sdl3_sink.h)
+if (NOT YUZU_UWP)
+    target_sources(audio_core PRIVATE
+        sink/sdl3_sink.cpp
+        sink/sdl3_sink.h)
 
-target_link_libraries(audio_core PRIVATE SDL3::SDL3)
-target_compile_definitions(audio_core PRIVATE HAVE_SDL3)
+    target_link_libraries(audio_core PRIVATE SDL3::SDL3)
+    target_compile_definitions(audio_core PRIVATE HAVE_SDL3)
+endif()
 
 create_target_directory_groups(audio_core)
-
-
-# --- MOBILE FIX: Force XAudio2 and block SDL3 for UWP ---
-if(CMAKE_SYSTEM_NAME STREQUAL "WindowsStore")
-    target_compile_definitions(audio_core PRIVATE HAVE_XAUDIO2=1 USE_SDL3=0)
-endif()
