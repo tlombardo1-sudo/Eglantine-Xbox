@@ -78,9 +78,16 @@ std::vector<Network::NetworkInterface> GetAvailableNetworkInterfaces() {
             reinterpret_cast<sockaddr_in*>(a->FirstUnicastAddress->Address.lpSockaddr)->sin_addr;
 
         ULONG mask_raw = 0;
+#ifdef YUZU_UWP
+        const UINT8 prefix_len = a->FirstUnicastAddress->OnLinkPrefixLength;
+        if (prefix_len > 32)
+            continue;
+        mask_raw = prefix_len == 0 ? 0 : htonl(0xFFFFFFFFu << (32 - prefix_len));
+#else
         if (ConvertLengthToIpv4Mask(a->FirstUnicastAddress->OnLinkPrefixLength, &mask_raw) !=
             NO_ERROR)
             continue;
+#endif
 
         in_addr mask{.S_un{.S_addr{mask_raw}}};
 

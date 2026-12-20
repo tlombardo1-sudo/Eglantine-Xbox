@@ -6,7 +6,7 @@
 #include "core/internal_network/network.h"
 #include "core/internal_network/network_interface.h"
 
-#ifdef _WIN32
+#if defined(_WIN32) && !defined(YUZU_UWP)
 #define NOMINMAX
 #include <windows.h>
 #include <wlanapi.h>
@@ -64,7 +64,7 @@ void RefreshFromHost() {
     st.mask = TranslateIPv4(sel->subnet_mask);
     st.gw = TranslateIPv4(sel->gateway);
 
-#ifdef _WIN32
+#if defined(_WIN32) && !defined(YUZU_UWP)
 
     if (st.via_wifi) {
         HANDLE hClient{};
