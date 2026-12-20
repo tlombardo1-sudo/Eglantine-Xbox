@@ -290,7 +290,7 @@ if (YUZU_UWP AND EGLANTINE_UWP_SHELL)
         Xbox/nx2_uwp_bridge_core.cpp
         Xbox/uwp_compat_stubs.cpp)
     target_link_libraries(EglantineXbox PRIVATE common core input_common frontend_common video_core WindowsApp)
-    target_link_options(EglantineXbox PRIVATE /NODEFAULTLIB:LIBCMT /NODEFAULTLIB:LIBCPMT /ignore:4099)
+    target_link_options(EglantineXbox PRIVATE /NODEFAULTLIB:LIBCMT /NODEFAULTLIB:LIBCPMT /ignore:4099 /MAP)
     target_compile_definitions(EglantineXbox PRIVATE UNICODE _UNICODE)
     if (DEFINED CMAKE_VS_WINDOWS_TARGET_PLATFORM_VERSION)
         set(_sdk_cppwinrt
