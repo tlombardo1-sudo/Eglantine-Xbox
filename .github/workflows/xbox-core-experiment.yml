@@ -123,7 +123,7 @@ jobs:
             -DENABLE_QT=OFF -DYUZU_CMD=OFF -DYUZU_ROOM=OFF -DYUZU_TESTS=OFF `
             -DENABLE_WEB_SERVICE=OFF -DENABLE_UPDATE_CHECKER=OFF -DENABLE_WERROR=OFF `
             -DENABLE_LIBUSB=OFF -DENABLE_OPENGL=OFF -DENABLE_CUBEB=OFF `
-            -DEGLANTINE_UWP_LINK_TEST=ON 2>&1 | Tee-Object -FilePath configure.log
+            -DEGLANTINE_UWP_LINK_TEST=ON -DEGLANTINE_UWP_SHELL=ON 2>&1 | Tee-Object -FilePath configure.log
           exit $LASTEXITCODE
 
       - name: Build core
@@ -144,14 +144,33 @@ jobs:
           cmake --build build-core --config Release --target uwp_link_test --parallel 2>&1 | Tee-Object -FilePath link.log
           exit $LASTEXITCODE
 
+      - name: Build shell app (core linked in)
+        id: shell
+        if: steps.build.outcome == 'success'
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          cmake --build build-core --config Release --target EglantineXbox --parallel 2>&1 | Tee-Object -FilePath shell.log
+          exit $LASTEXITCODE
+
+      - name: Package appx
+        id: package
+        if: steps.shell.outcome == 'success'
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          $exe = Get-ChildItem build-core -Filter EglantineXbox.exe -Recurse | Select-Object -First 1
+          if (-not $exe) { throw "EglantineXbox.exe not found" }
+          ./src/Xbox/package.ps1 -ExePath $exe.FullName -OutDir appx-out 2>&1 | Tee-Object -FilePath package.log
+
       - name: Summarize errors
         if: always()
         shell: pwsh
         run: |
-          $out = @("## UWP core experiment", "", "configure: ${{ steps.configure.outcome }}", "build: ${{ steps.build.outcome }}", "link: ${{ steps.link.outcome }}", "")
-          foreach ($f in "configure.log", "build.log", "link.log") {
+          $out = @("## UWP core experiment", "", "configure: ${{ steps.configure.outcome }}", "build: ${{ steps.build.outcome }}", "link: ${{ steps.link.outcome }}", "shell: ${{ steps.shell.outcome }}", "package: ${{ steps.package.outcome }}", "")
+          foreach ($f in "configure.log", "build.log", "link.log", "shell.log", "package.log") {
             if (-not (Test-Path $f)) { continue }
-            $errs = Select-String -Path $f -Pattern "CMake Error|error [A-Z]+[0-9]+|fatal error" | ForEach-Object { $_.Line.Trim() } | Select-Object -Unique
+            $errs = Select-String -Path $f -Pattern "CMake Error|error [A-Z]+[0-9]+|fatal error|MakeAppx : error|SignTool Error|Exception" | ForEach-Object { $_.Line.Trim() } | Select-Object -Unique
             $out += "### $f : $(@($errs).Count) unique error lines"
             $codes = $errs | ForEach-Object { if ($_ -match "(error [A-Z]+[0-9]+)") { $Matches[1] } } | Group-Object | Sort-Object Count -Descending | Select-Object -First 15
             if ($codes) { $out += "Top codes: " + (($codes | ForEach-Object { "$($_.Name) x$($_.Count)" }) -join ", ") }
@@ -178,4 +197,16 @@ jobs:
             configure.log
             build.log
             link.log
+            shell.log
+            package.log
           if-no-files-found: warn
+
+      - name: Upload appx
+        uses: actions/upload-artifact@v4
+        if: steps.package.outcome == 'success'
+        with:
+          name: Eglantine-Xbox-Core-Appx
+          path: |
+            appx-out/*.appx
+            appx-out/*.cer
+          if-no-files-found: error
