@@ -140,20 +140,36 @@ private:
     // The picked folder is remembered through the future access list under this token.
     static constexpr wchar_t kFolderToken[] = L"exefs_folder";
 
+    // Used when nothing has been picked yet, or the saved folder is gone.
+    static constexpr wchar_t kDefaultFolder[] =
+        L"E:\\Games\\Nintendo - Switch\\Pokemon Pokopia [0400A3A01EE4C000]\\base\\exefs";
+
+    void UseDefaultFolder() {
+        std::error_code ec;
+        if (std::filesystem::is_directory(kDefaultFolder, ec)) {
+            folder_path_ = to_string(hstring{kDefaultFolder});
+            status_.Text(L"Selected: " + hstring{kDefaultFolder});
+            Nx2Xbox::AppendLog("Shell", "Using default folder: " + folder_path_);
+        } else {
+            Nx2Xbox::AppendLog("Shell", "Default folder not reachable; pick the folder.");
+        }
+    }
+
     fire_and_forget RestoreFolder() {
         using namespace Windows::Storage::AccessCache;
         try {
             auto list = StorageApplicationPermissions::FutureAccessList();
-            if (!list.ContainsItem(kFolderToken)) {
+            if (list.ContainsItem(kFolderToken)) {
+                auto folder = co_await list.GetFolderAsync(kFolderToken);
+                folder_path_ = to_string(folder.Path());
+                status_.Text(L"Selected: " + folder.Path());
+                Nx2Xbox::AppendLog("Shell", "Restored folder: " + folder_path_);
                 co_return;
             }
-            auto folder = co_await list.GetFolderAsync(kFolderToken);
-            folder_path_ = to_string(folder.Path());
-            status_.Text(L"Selected: " + folder.Path());
-            Nx2Xbox::AppendLog("Shell", "Restored folder: " + folder_path_);
         } catch (hresult_error const&) {
-            Nx2Xbox::AppendLog("Shell", "Saved folder is no longer available; pick it again.");
+            Nx2Xbox::AppendLog("Shell", "Saved folder is no longer available.");
         }
+        UseDefaultFolder();
     }
 
     fire_and_forget PickFolder() {
