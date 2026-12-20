@@ -315,6 +315,13 @@ struct System::Impl {
 
         // Switch 2 titles size their heap from the total memory and need the 12 GiB layout. Set it
         // as a per-game value, so RestoreGlobalState brings back the configured layout afterwards.
+#ifdef YUZU_UWP
+        // Xbox Dev Mode limits an app to about 5 GiB of commit, so the 12 GiB layout cannot be backed.
+        if (virtual_filesystem != nullptr &&
+            IsSwitch2Program(GetGameFileFromPath(virtual_filesystem, filepath))) {
+            LOG_WARNING(Core, "Switch 2 program: keeping the configured memory layout (UWP commit limit)");
+        }
+#else
         if (virtual_filesystem != nullptr &&
             Settings::values.memory_layout_mode.GetValue() != Settings::MemoryLayout::Memory_12Gb &&
             IsSwitch2Program(GetGameFileFromPath(virtual_filesystem, filepath))) {
@@ -322,6 +329,7 @@ struct System::Impl {
             Settings::values.memory_layout_mode.SetGlobal(false);
             Settings::values.memory_layout_mode.SetValue(Settings::MemoryLayout::Memory_12Gb);
         }
+#endif
 
         InitializeKernel(system);
 
